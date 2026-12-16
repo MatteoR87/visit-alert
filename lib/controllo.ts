@@ -79,6 +79,13 @@ export type EsitoRicerca = {
   proposte?: Proposte;
 };
 
+/**
+ * Con tante zone un giro può durare minuti (5-15 s per zona). Le funzioni vivono al massimo 300 s: se venissero
+ * interrotte a metà la ricetta resterebbe bloccata sul sito. Oltre la scadenza non si comincia un'altra zona e
+ * si va allo sblocco; senza scadenza esplicita vale questa, dall'inizio del giro.
+ */
+export const SCADENZA_PREDEFINITA_MS = 230_000;
+
 /** Errore da far vedere all'utente così com'è (dati sbagliati, ricetta non trovata…). */
 export class ErroreUtente extends Error {}
 
@@ -95,6 +102,8 @@ export type OpzioniGiro = OpzioniSessione & {
   zone?: Zona[] | null;
   /** Anche l'elenco delle zone del sito (per sceglierle). */
   elencoZone?: boolean;
+  /** Oltre quest'ora (ms) non si cercano altre zone: vedi SCADENZA_PREDEFINITA_MS. */
+  scadenza?: number;
   /** "Adesso", per i test. */
   ora?: Date;
 };
@@ -376,6 +385,7 @@ function zonaDi(zone: Zona[], appuntamento: any): Zona {
 // ---- anticipare un appuntamento ------------------------------------------------------------------
 
 export async function giroSito(dati: DatiRicetta, opz: OpzioniGiro = {}): Promise<EsitoSito> {
+  const inizio = Date.now();
   return conRicetta(dati, opz, async ({ s, login, ricetta }) => {
     const grezzo = scegliAppuntamento(ricetta, adessoRoma(opz.ora));
     if (!grezzo) return { appuntamento: null, date: [], tipo: opz.tipo ?? "O", zona: opz.zona ?? null };
@@ -383,15 +393,20 @@ export async function giroSito(dati: DatiRicetta, opz: OpzioniGiro = {}): Promis
 
     const zoneSito = opz.elencoZone || !opz.zona ? await zoneDelSito(s) : undefined;
     const zona = opz.zona ?? zonaDi(zoneSito!, grezzo);
-    // Le zone scelte con /anticipa (fino a 4), altrimenti quella del presidio dell'appuntamento.
+    // Le zone scelte con /anticipa, altrimenti quella del presidio dell'appuntamento.
     const doveCercare = opz.zone && opz.zone.length > 0 ? opz.zone : [zona];
+    const scadenza = opz.scadenza ?? inizio + SCADENZA_PREDEFINITA_MS;
     let proposte: Proposte = {};
     const cerca = async (tipo: Tipo) => {
       const tutte: DataLibera[] = [];
       const p: Proposte = {};
       let fallite = 0;
       let ultimoErrore: unknown = null;
-      for (const z of doveCercare) {
+      for (const [i, z] of doveCercare.entries()) {
+        if (i > 0 && Date.now() > scadenza) {
+          console.warn(JSON.stringify({ giro: { saltate: doveCercare.length - i, motivo: "tempo" } }));
+          break;
+        }
         try {
           const r = await s.chiama(
             "pgpcitt_ricerca_disponibilita",
@@ -450,7 +465,12 @@ export async function giroSito(dati: DatiRicetta, opz: OpzioniGiro = {}): Promis
  * Le date libere prima dell'appuntamento, nelle strutture scelte (codici presidio); senza scelta, nello
  * stesso presidio dell'appuntamento.
  */
-export function dateAnticipate(appuntamento: Appuntamento, date: DataLibera[], presidi?: string[] | null): DataLibera[] {
+export function dateAnticipate(
+  appuntamento: Appuntamento,
+  date: DataLibera[],
+  presidi?: string[] | "tutte" | null,
+): DataLibera[] {
+  if (presidi === "tutte") return date.filter((d) => d.data < appuntamento.data);
   const ammessi = new Set(presidi && presidi.length > 0 ? presidi : [appuntamento.presidio.codice]);
   return date.filter((d) => ammessi.has(d.presidio.codice) && d.data < appuntamento.data);
 }
@@ -518,8 +538,9 @@ export async function cercaNuova(
   dati: DatiRicetta,
   tipo: Tipo,
   filtri: Filtri,
-  opz: OpzioniSessione & { ora?: Date } = {},
+  opz: OpzioniSessione & { ora?: Date; scadenza?: number } = {},
 ): Promise<EsitoRicerca> {
+  const scadenza = opz.scadenza ?? Date.now() + SCADENZA_PREDEFINITA_MS;
   return conRicetta(dati, opz, async ({ s, login, ricetta }) => {
     // Anche con la ricetta già prenotata si cerca: può servire una data migliore altrove. Chi chiama decide
     // cosa fare dell'appuntamento (il giro periodico si ferma se compare dopo l'avvio).
@@ -533,7 +554,15 @@ export async function cercaNuova(
     const tutte: DataLibera[] = [];
     const proposte: Proposte = {};
     const zoneInErrore: string[] = [];
-    for (const zona of filtri.zone) {
+    let saltate = 0;
+    for (const [i, zona] of filtri.zone.entries()) {
+      if (i > 0 && Date.now() > scadenza) {
+        // Senza tempo per le altre: le si segnala come non cercate e si va allo sblocco.
+        saltate = filtri.zone.length - i;
+        for (const z of filtri.zone.slice(i)) zoneInErrore.push(`${String(z.descrizione ?? z.codice)} (tempo)`);
+        console.warn(JSON.stringify({ ricerca: { saltate, motivo: "tempo" } }));
+        break;
+      }
       try {
         const r = await s.chiama(
           "pgpcitt_ricerca_disponibilita",
@@ -555,6 +584,7 @@ export async function cercaNuova(
         console.warn(JSON.stringify({ ricerca: { zona: zona.codice, errore: (e as Error).message.slice(0, 120) } }));
       }
     }
+    // Fallite (o saltate dopo che quelle cercate erano fallite) tutte: nessun risultato valido.
     if (zoneInErrore.length === filtri.zone.length) throw new Error("La ricerca è fallita in tutte le zone");
     const viste = new Set<string>();
     const date = tutte

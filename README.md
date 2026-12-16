@@ -3,7 +3,8 @@
 Bot Telegram per [PrenotaSalute](https://prenotasalute.regione.lombardia.it/prenotaonline/) (Regione Lombardia):
 
 - **`/anticipa`** (prima `/avvia`, che funziona ancora): mostra le date **prima** dell'appuntamento già
-  prenotato e le strutture della provincia (la sua già scelta; con 📍 si cambiano le province); con **✅ Avvia il
+  prenotato in tutte le strutture della provincia (si possono restringere, e con 📍 si cambiano le province,
+  anche tutte); con **✅ Avvia il
   controllo** avvisa quando se ne libera una nelle strutture scelte;
 - **`/cerca`**: cerca una visita nelle zone, nel periodo, nella fascia oraria e nelle strutture scelti e mostra
   le **prime 10 date**; solo se lo chiedi (🔔) ripete la ricerca e avvisa quando ne compaiono di migliori;
@@ -103,23 +104,32 @@ A ogni giro, per ogni controllo:
 ### Anticipare (`/anticipa`)
 
 `/anticipa CF CIFRE NRE [O|Z]` (messaggio cancellato subito; `/avvia` è il nome di prima e vale ancora) → un
-giro, poi un messaggio con l'appuntamento, le date libere prima (con i 📅 per prenotarle) e un pulsante per
-ogni struttura della zona del presidio che ha date (le prime 20 per data, con quante date e la prima), più
-quella dell'appuntamento, già scelta. Toccando una struttura (`a:<id>:<presidio>`) la si sceglie o la si
-toglie (al massimo 10, almeno una) e le date si aggiornano. **📍 Cambia provincia** (`az:<id>`) mostra le
-zone del sito (lette al primo giro, `contesto.zoneSito`) con quelle attuali spuntate: se ne scelgono fino a 4
-(`azz:<id>:<zona>`) e **🔎 Cerca qui** (`azok:<id>`) fa un giro in quelle zone e torna alle strutture
-(restano scelte solo quelle che hanno date lì; se non ne resta nessuna vale quella dell'appuntamento, che si
-toglie scegliendone un'altra); **↩️ Indietro** (`azx:<id>`) lascia tutto com'era. **✅ Avvia il controllo**
-(`m:<id>`) mette il controllo nel cron (le date già mostrate non si rimandano): per tenere provincia e struttura
-dell'appuntamento basta toccarlo subito. **✖️ Annulla** cancella i dati. Fino ad allora il controllo non è
-monitorato e si cancella dopo un'ora.
+giro nella provincia del presidio, poi un messaggio con l'appuntamento, le date libere prima (con i 📅 per
+prenotarle) in **tutte le strutture** della provincia (`contesto.tutteStrutture`: anche quelle che avranno date
+in futuro) e un pulsante per ogni struttura con date (le prime 40 per data, con quante date e la prima), tutte
+spuntate. Toccando una struttura (`a:<id>:<presidio>`) la si toglie o la si aggiunge, e da lì la scelta è a mano
+(`contesto.presidi`, almeno una, senza limite); **🏥 Tutte le strutture** (`at:<id>`) torna a tutte, **🏥 Solo
+la struttura dell'appuntamento** (`am:<id>`) tiene solo quella. Le date si aggiornano a ogni tocco.
+**📍 Cambia provincia** (`az:<id>`) mostra le zone del sito (lette al primo giro, `contesto.zoneSito`) con quelle
+attuali spuntate: se ne scelgono quante si vuole, anche **🗺 Tutta la Lombardia** (`azz:<id>:<zona|tutte|
+nessuna>`), e **🔎 Cerca qui** (`azok:<id>`) fa un giro in quelle zone e torna alle strutture (con una scelta a
+mano restano solo le strutture che hanno date lì; se non ne resta nessuna si passa a tutte); **↩️ Indietro**
+(`azx:<id>`) lascia tutto com'era. **✅ Avvia il controllo** (`m:<id>`) mette il controllo nel cron (le date già
+mostrate non si rimandano). **✖️ Annulla** cancella i dati. Fino ad allora il controllo non è monitorato e si
+cancella dopo un'ora.
+
+**Tante zone.** Ogni zona è una ricerca sul sito da 5-15 secondi a ogni giro (con 13 zone, un paio di minuti a
+controllo e 13 ricerche ogni 15 minuti, ciascuna delle quali trattiene per qualche minuto la sua prima data). Le
+funzioni hanno 300 secondi (`vercel.json`); un giro o una ricerca, oltre la scadenza (240 s dall'inizio del giro
+del cron, o 230 s da quando parte per i comandi del bot), non comincia altre zone: le salta, le segnala ("zona
+(tempo)") e sblocca la ricetta prima che la funzione venga fermata, perché una funzione interrotta lascerebbe la
+ricetta bloccata sul sito. Il cron non comincia un altro controllo dopo 120 s (i saltati vanno al giro dopo).
 
 Il giro di un controllo cerca nelle zone scelte (`contesto.zone`, una ricerca per zona; senza scelta la zona del
 presidio dell'appuntamento); con più zone una che fallisce non ferma le altre. Le date di tutte restano in
 `contesto.dateZona`. Anche la prenotazione con 📅 cerca la data in quelle zone. Dopo una prenotazione il nuovo
-controllo tiene le province e le strutture di prima (per `/cerca`, quelle dei filtri) più la struttura del
-nuovo appuntamento. I controlli della prima versione (senza `presidi`, `zone` né `monitora`) restano monitorati
+controllo tiene le province e le strutture di prima (tutte, se erano tutte; per `/cerca`, quelle dei filtri) più
+la struttura del nuovo appuntamento. I controlli della prima versione (senza `presidi`, `zone` né `monitora`) restano monitorati
 sulla struttura dell'appuntamento.
 
 Se l'appuntamento cambia (spostato da te) il bot lo dice e da lì confronta con quello nuovo; se la ricetta non ha
@@ -133,8 +143,8 @@ del sito, poi chiede con i pulsanti:
 
 1. **prima visita o controllo**, solo se dalla ricetta non si capisce (senza appuntamento non c'è un'agenda con
    cui verificarlo, come fa `/anticipa`);
-2. **zone**: le 13 del sito (le province, con Milano città e Milano provincia separate), al massimo 4: ogni zona
-   è una ricerca sul sito da 5-15 secondi;
+2. **zone**: le 13 del sito (le province, con Milano città e Milano provincia separate), quante si vuole, anche
+   **🗺 Tutta la Lombardia**: ogni zona è una ricerca sul sito da 5-15 secondi (vedi "Tante zone");
 3. **periodo**: da subito, entro 30/60/90 giorni, entro 6 mesi, oppure scritto (`01/12/2026-31/01/2027`,
    `15/1-28/2`, `01/12/2026`);
 4. **fasce orarie**, anche più di una (al massimo 8): pulsanti 7–9, 9–11, 11–13, 13–15, 15–17, 17–20 da
@@ -144,8 +154,8 @@ del sito, poi chiede con i pulsanti:
    documentato, si chiede largo) e l'orario esatto si filtra dopo. Le ricerche salvate con la prima versione
    (una sola fascia `oraDa`/`oraA`) si leggono ancora;
 5. **strutture**: con Avanti dopo l'orario il bot fa la ricerca in tutte le zone e mostra un pulsante per ogni
-   struttura che ha date con quei filtri (le prime 20 per data, con quante date e la prima); se ne scelgono
-   fino a 10, nessuna = tutte (`filtri.presidi`);
+   struttura che ha date con quei filtri (le prime 40 per data, con quante date e la prima); se ne scelgono
+   quante si vuole, nessuna = tutte (`filtri.presidi`);
 6. riepilogo e **✅ Cerca**: prime 10 date in ordine nelle strutture scelte, con i pulsanti 📅 per prenotare e,
    sotto, **🔔 Avvisami di date migliori** e **✖️ Chiudi**. Se la ricerca del passo 5 ha meno di 10 minuti vale
    quella (una ricerca subito dopo non vedrebbe la data migliore, trattenuta dalla prima); altrimenti si rifà.
@@ -278,7 +288,7 @@ fa il deploy in produzione da solo.
    - **giorno**: ogni 15 minuti (minuti 0, 15, 30, 45), ore 7–23;
    - **notte**: ogni ora (minuto 0), ore 0–6.
 
-   `/api/controlla` risponde subito `202 {"avviato": true}` e fa il giro dopo (`waitUntil`, fino a 120 secondi):
+   `/api/controlla` risponde subito `202 {"avviato": true}` e fa il giro dopo (`waitUntil`, fino a 300 secondi):
    cron-job.org aspetta al massimo una trentina di secondi. Per vedere il riepilogo di un giro a mano:
    `/api/controlla?chiave=<segreto>&attendi=1`.
 

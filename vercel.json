@@ -3,10 +3,10 @@
   "regions": ["fra1"],
   "functions": {
     "api/telegram.ts": {
-      "maxDuration": 120
+      "maxDuration": 300
     },
     "api/controlla.ts": {
-      "maxDuration": 120
+      "maxDuration": 300
     },
     "api/configura.ts": {
       "maxDuration": 30

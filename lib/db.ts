@@ -54,8 +54,10 @@ export type ContestoAnticipa = {
    * Assente (controlli della prima versione) vale true.
    */
   monitora?: boolean;
-  /** Le strutture scelte; assente o vuota = quella dell'appuntamento. */
+  /** Le strutture scelte; assente o vuota = quella dell'appuntamento (salvo tutteStrutture). */
   presidi?: Luogo[];
+  /** Tutte le strutture delle zone scelte, anche quelle che avranno date dopo (default di /anticipa). */
+  tutteStrutture?: boolean;
   /** Tutte le date delle zone all'ultimo giro (per scegliere le strutture). */
   dateZona?: DataLibera[];
   /** Le zone (province) scelte con /anticipa; assente o vuota = quella del presidio dell'appuntamento. */
@@ -71,8 +73,12 @@ export function zoneDi(k: ContestoAnticipa): Zona[] {
   return k.zone && k.zone.length > 0 ? k.zone : k.zona ? [k.zona] : [];
 }
 
-/** I codici delle strutture di un controllo anticipa (default: quella dell'appuntamento). */
-export function presidiDi(k: ContestoAnticipa): string[] {
+/**
+ * Le strutture di un controllo anticipa: "tutte" (quelle delle zone scelte) o i codici scelti (default: quella
+ * dell'appuntamento, come i controlli della prima versione).
+ */
+export function presidiDi(k: ContestoAnticipa): string[] | "tutte" {
+  if (k.tutteStrutture) return "tutte";
   return k.presidi && k.presidi.length > 0 ? k.presidi.map((p) => p.codice) : [k.appuntamento.presidio.codice];
 }
 

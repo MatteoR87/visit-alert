@@ -33,8 +33,10 @@ import {
   nuovoControllo,
   presidiDi,
   scriviBozza,
+  zoneDi,
 } from "./db.js";
 import {
+  descriviScelta,
   descriviFascia,
   descriviFasce,
   descriviFiltri,
@@ -52,8 +54,11 @@ import { salvaProposte, type AnteprimaSito, type CercaSito } from "./monitor.js"
 import { InCoda } from "./prenota.js";
 import { html, type Tastiera, type Telegram } from "./telegram.js";
 
-/** Ogni zona è una ricerca sul sito (5-10 secondi): oltre non si va, per il tempo del giro e per il sito. */
-export const MAX_ZONE = 4;
+/**
+ * Ogni zona è una ricerca sul sito (5-15 secondi) a ogni giro: nessun limite, ma oltre questa soglia la
+ * procedura avvisa che giri e risposte saranno lenti (e che le zone in più si saltano se manca il tempo).
+ */
+export const ZONE_TANTE = 5;
 
 const h = (ore: number) => ore * 60;
 /** Le fasce proposte come pulsanti; altre si scrivono a mano. */
@@ -82,8 +87,6 @@ export type ContestoCerca = {
 
 type Passo = "tipo" | "zone" | "periodo" | "orario" | "strutture" | "conferma";
 
-/** Quante strutture si possono scegliere. */
-export const MAX_STRUTTURE = 10;
 /** Per quanto la ricerca fatta per scegliere le strutture vale anche come risultato (poi si rifà). */
 const DURATA_ANTEPRIMA_MS = 10 * 60_000;
 
@@ -175,9 +178,11 @@ export function schermata(b: Bozza): { testo: string; tastiera: Tastiera } {
       }));
       const righe: Tastiera = [];
       for (let i = 0; i < pulsanti.length; i += 2) righe.push(pulsanti.slice(i, i + 2));
-      righe.push([{ text: `Avanti ▶ (${b.zone.length}/${MAX_ZONE})`, callback_data: "c:z:ok" }, annulla]);
+      const tutte = b.zone.length === b.zoneDisponibili.length;
+      righe.push([{ text: tutte ? "🔄 Nessuna" : "🗺 Tutta la Lombardia", callback_data: tutte ? "c:z:nessuna" : "c:z:tutte" }]);
+      righe.push([{ text: `Avanti ▶ (${b.zone.length})`, callback_data: "c:z:ok" }, annulla]);
       return {
-        testo: `${intestazione(b)}\n\n📍 <b>Dove cerco?</b> Tocca le zone (al massimo ${MAX_ZONE}), poi Avanti. Milano città e Milano provincia sono zone diverse.`,
+        testo: `${intestazione(b)}\n\n📍 <b>Dove cerco?</b> Tocca le zone, anche tutte, poi Avanti. Milano città e Milano provincia sono zone diverse.${b.zone.length >= ZONE_TANTE ? `\n⏳ Con ${b.zone.length} zone ogni ricerca dura un paio di minuti (5-15 secondi per zona).` : ""}`,
         tastiera: righe,
       };
     }
@@ -231,7 +236,7 @@ export function schermata(b: Bozza): { testo: string; tastiera: Tastiera } {
       const testo =
         elenco.length === 0
           ? "🏥 Con questi filtri per ora <b>non c'è nessuna data</b>. Avanti: la ricerca vale per tutte le strutture e con 🔔 ti avviso quando compare una data."
-          : `🏥 <b>In quali strutture?</b> Ho trovato date in ${elenco.length} ${elenco.length === 1 ? "struttura" : "strutture"}${elenco.length > MAX_STRUTTURE_MOSTRATE ? ` (qui le prime ${MAX_STRUTTURE_MOSTRATE} per data)` : ""}. Toccane una o più (al massimo ${MAX_STRUTTURE}), poi Avanti; nessuna = tutte.`;
+          : `🏥 <b>In quali strutture?</b> Ho trovato date in ${elenco.length} ${elenco.length === 1 ? "struttura" : "strutture"}${elenco.length > MAX_STRUTTURE_MOSTRATE ? ` (qui le prime ${MAX_STRUTTURE_MOSTRATE} per data)` : ""}. Toccane una o più, poi Avanti; nessuna = tutte (anche quelle con date che compariranno dopo).`;
       return { testo: `${intestazione(b)}\n\n${descriviFiltri({ ...filtriDi(b), presidi: [] }).split("\n").slice(0, 3).join("\n")}\n\n${testo}`, tastiera: righe };
     }
     case "conferma":
@@ -322,11 +327,12 @@ export async function gestisciPulsante(q: any, utenteId: string, ctx: ContestoCe
         return;
       }
       b.passo = "periodo";
+    } else if (valore === "tutte") {
+      b.zone = b.zoneDisponibili.map((z) => String(z.codice));
+    } else if (valore === "nessuna") {
+      b.zone = [];
     } else if (b.zone.includes(valore)) {
       b.zone = b.zone.filter((z) => z !== valore);
-    } else if (b.zone.length >= MAX_ZONE) {
-      await ctx.tg.rispondiPulsante(q.id, `Al massimo ${MAX_ZONE} zone`);
-      return;
     } else if (b.zoneDisponibili.some((z) => z.codice === valore)) {
       b.zone.push(valore);
     }
@@ -373,10 +379,7 @@ export async function gestisciPulsante(q: any, utenteId: string, ctx: ContestoCe
     if (valore === "ok") b.passo = "conferma";
     else if (valore === "tutte") b.presidi = [];
     else if (b.presidi.some((p) => p.codice === valore)) b.presidi = b.presidi.filter((p) => p.codice !== valore);
-    else if (b.presidi.length >= MAX_STRUTTURE) {
-      await ctx.tg.rispondiPulsante(q.id, `Al massimo ${MAX_STRUTTURE} strutture`);
-      return;
-    } else {
+    else {
       const s = elenco.find((x) => x.presidio.codice === valore);
       if (s) b.presidi.push(s.presidio);
     }
@@ -595,6 +598,6 @@ export async function gestisciMonitoraggio(q: any, utenteId: string, ctx: Contes
     chatId,
     c.modalita === "cerca"
       ? `🔔 Ricerca #${c.id}: la ripeto ogni 15 minuti di giorno (ogni ora di notte) e ti avviso quando compaiono date migliori. /stop ${c.id} per fermarla.`
-      : `✅ <b>Controllo #${c.id} avviato</b>: ogni 15 minuti di giorno (ogni ora di notte) guardo se si libera una data prima del ${formatoData(c.contesto.appuntamento.data)} ${presidiDi(c.contesto).length > 1 ? `nelle ${presidiDi(c.contesto).length} strutture scelte` : "nella struttura scelta"} e ti avviso. /stop ${c.id} per fermarlo.`,
+      : `✅ <b>Controllo #${c.id} avviato</b>: ogni 15 minuti di giorno (ogni ora di notte) guardo se si libera una data prima del ${formatoData(c.contesto.appuntamento.data)} ${descriviScelta(presidiDi(c.contesto), zoneDi(c.contesto))} e ti avviso. /stop ${c.id} per fermarlo.`,
   );
 }

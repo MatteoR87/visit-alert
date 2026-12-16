@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createClient } from "@libsql/client";
 import { gestisciAggiornamento } from "../lib/bot.js";
-import { MAX_ZONE } from "../lib/cerca.js";
 import {
   cercaNuova,
   fasceDi,
@@ -155,6 +154,19 @@ test("ricerca: se fallisce in tutte le zone è un errore (e la ricetta si sblocc
   });
   const filtri: Filtri = { zone: [ZONE[0]], dal: null, al: null, oraDa: 0, oraA: 1440 };
   await assert.rejects(cercaNuova({ codiceFiscale: CF, cifre: CIFRE, nre: NRE }, "O", filtri, { fetch: f, ora: ORA }));
+  assert.equal(chiamate.at(-1)!.destinazione, "pgpcitt_sblocca_ricetta_elettronica");
+});
+
+test("ricerca oltre la scadenza: le zone restanti si saltano (segnalate) e la ricetta si sblocca", async () => {
+  const { f, chiamate } = sitoFinto({
+    pgpcitt_ricerca_ricetta: () => ricettaSito([]),
+    pgpcitt_ricerca_disponibilita: () => disponibilitaSito(["20270107"]),
+  });
+  const filtri: Filtri = { zone: [ZONE[0], ZONE[1], ZONE[2]], dal: null, al: null, fasce: [] };
+  const r = await cercaNuova({ codiceFiscale: CF, cifre: CIFRE, nre: NRE }, "O", filtri, { fetch: f, ora: ORA, scadenza: Date.now() - 1 });
+  assert.equal(chiamate.filter((c) => c.destinazione === "pgpcitt_ricerca_disponibilita").length, 1); // solo la prima
+  assert.equal(r.date.length, 1);
+  assert.deepEqual(r.zoneInErrore, [`${ZONE[1].descrizione} (tempo)`, `${ZONE[2].descrizione} (tempo)`]);
   assert.equal(chiamate.at(-1)!.destinazione, "pgpcitt_sblocca_ricetta_elettronica");
 });
 
@@ -317,13 +329,17 @@ test("/cerca: tipo dalla ricetta salta la domanda; periodo e orario a pulsanti; 
   assert.deepEqual(ricerche[0].filtri.fasce, []);
 });
 
-test(`/cerca: al massimo ${MAX_ZONE} zone; pulsanti vecchi o annullati non fanno nulla`, async () => {
+test("/cerca: zone senza limite e 🗺 Tutta la Lombardia; pulsanti vecchi o annullati non fanno nulla", async () => {
   const { tg, scrivi, tocca, db } = await ambiente({ tipo: "O" });
   await scrivi(`/cerca ${CF} ${CIFRE} ${NRE}`);
   const primo = tg.conPulsanti!.id;
   for (const z of ZONE) await tocca(`c:z:${z.codice}`);
-  assert.match(tg.risposte.at(-1)!.testo ?? "", /Al massimo 4/);
-  assert.equal((JSON.stringify(tg.conPulsanti!.tastiera).match(/✅/g) ?? []).length, MAX_ZONE);
+  assert.equal((JSON.stringify(tg.conPulsanti!.tastiera).match(/✅/g) ?? []).length, ZONE.length);
+  await tocca("c:z:nessuna");
+  assert.equal((JSON.stringify(tg.conPulsanti!.tastiera).match(/✅/g) ?? []).length, 0);
+  await tocca("c:z:tutte");
+  assert.equal((JSON.stringify(tg.conPulsanti!.tastiera).match(/✅/g) ?? []).length, ZONE.length);
+  assert.match(tg.conPulsanti!.testo, ZONE.length >= 5 ? /un paio di minuti/ : /Dove cerco/);
 
   await tocca("c:no");
   assert.match(tg.messaggi.find((m) => m.id === primo)!.testo, /annullata/);

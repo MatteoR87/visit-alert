@@ -7,13 +7,24 @@ import { apriDb, scriviStato } from "../lib/db.js";
 import { giroDiControllo } from "../lib/monitor.js";
 import { Telegram } from "../lib/telegram.js";
 
-/** La funzione ha 120 s e un giro sul sito può durarne ~60: oltre i 50 non se ne comincia un altro. */
-const TEMPO_MS = 50_000;
+/**
+ * La funzione ha 300 s (vercel.json). Un controllo con tante province può durare minuti (5-15 s per zona):
+ * oltre TEMPO_MS non se ne comincia un altro (i saltati vanno al giro dopo), oltre SCADENZA_MS un controllo
+ * già cominciato non cerca altre zone e sblocca la ricetta prima che la funzione venga fermata.
+ */
+const TEMPO_MS = 120_000;
+const SCADENZA_MS = 240_000;
 
 async function giro(amb: Ambiente, inizio: number) {
   const db = await apriDb(amb);
   try {
-    const esito = await giroDiControllo({ db, chiave: amb.chiave, tg: new Telegram(amb.botToken), limite: inizio + TEMPO_MS });
+    const esito = await giroDiControllo({
+      db,
+      chiave: amb.chiave,
+      tg: new Telegram(amb.botToken),
+      limite: inizio + TEMPO_MS,
+      scadenza: inizio + SCADENZA_MS,
+    });
     const riepilogo = { ...esito, ms: Date.now() - inizio };
     await scriviStato(db, "ultimo_giro", riepilogo);
     console.log(JSON.stringify({ controllo: riepilogo }));

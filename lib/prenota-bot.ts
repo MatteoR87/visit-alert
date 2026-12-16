@@ -209,8 +209,9 @@ async function dopoLaPrenotazione(
       anticipate: [],
       primaData: null,
       monitora: false,
-      // Le province e le strutture scelte prima restano, più la struttura del nuovo appuntamento.
+      // Le province e le strutture scelte prima restano (tutte, o quelle scelte più quella del nuovo appuntamento).
       zone: c.modalita === "anticipa" ? c.contesto.zone : c.contesto.filtri.zone,
+      tutteStrutture: c.modalita === "anticipa" ? !!c.contesto.tutteStrutture : !c.contesto.filtri.presidi?.length,
       presidi: strutturePrecedenti(c, nuovo),
     },
   });

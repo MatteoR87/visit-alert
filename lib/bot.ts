@@ -1,6 +1,6 @@
 // Comandi del bot Telegram (vedi README e AIUTO in messaggi.ts).
 import type { Client } from "@libsql/client";
-import { cercaMigliori, gestisciZone, schermataAnticipa, toccaStruttura } from "./anticipa.js";
+import { cercaMigliori, gestisciZone, schermataAnticipa, toccaStruttura, toccaTutte } from "./anticipa.js";
 import { avviaCerca, gestisciLimite, gestisciMonitoraggio, gestisciPulsante, gestisciTesto, type ContestoCerca } from "./cerca.js";
 import { chiaveData, dateAnticipate, ErroreUtente, giroSito, type Tipo } from "./controllo.js";
 import { leggiDatiRicetta } from "./dati.js";
@@ -10,12 +10,15 @@ import {
   leggiControlli,
   leggiStato,
   nuovoControllo,
+  presidiDi,
+  zoneDi,
   type Controllo,
 } from "./db.js";
 import {
   AIUTO,
   descriviAppuntamento,
   descriviFiltri,
+  descriviScelta,
   formatoData,
   formatoTipo,
   messaggioAnticipate,
@@ -121,6 +124,7 @@ async function pulsante(q: any, ctx: ContestoBot) {
   if (dato.startsWith("m:") || dato.startsWith("mx:")) return gestisciMonitoraggio(q, utenteId, ctx);
   if (dato.startsWith("ml:")) return gestisciLimite(q, utenteId, ctx);
   if (dato.startsWith("a:")) return toccaStruttura(q, utenteId, ctx);
+  if (/^a[tm]:/.test(dato)) return toccaTutte(q, utenteId, ctx);
   if (/^az(z|ok|x)?:/.test(dato)) return gestisciZone(q, utenteId, ctx);
   if (dato.startsWith("ap:")) return cercaMigliori(q, utenteId, ctx);
   if (dato.startsWith("d:")) return chiediDisdetta(q, utenteId, ctx);
@@ -167,8 +171,9 @@ async function avvia(argomenti: string[], chatId: string, utenteId: string, ctx:
   for (const c of await leggiControlli(ctx.db, ctx.chiave, utenteId)) {
     if (c.modalita === "anticipa" && c.dati.nre === dati.nre) await cancellaControllo(ctx.db, c.id);
   }
-  const anticipate = dateAnticipate(r.appuntamento, r.date);
-  const primaData = r.date.find((d) => d.presidio.codice === r.appuntamento!.presidio.codice) ?? null;
+  // Si parte da tutte le strutture della provincia: le date prima della tua ovunque, da restringere a piacere.
+  const anticipate = dateAnticipate(r.appuntamento, r.date, "tutte");
+  const primaData = r.date[0] ?? null;
   // Non monitorato finché non si sceglie e si tocca "✅ Avvia il controllo" (anticipa.ts).
   const id = await nuovoControllo(ctx.db, ctx.chiave, {
     modalita: "anticipa",
@@ -184,7 +189,7 @@ async function avvia(argomenti: string[], chatId: string, utenteId: string, ctx:
       primaData,
       proposte: salvaProposte(r.proposte, r.date),
       monitora: false,
-      presidi: [r.appuntamento.presidio],
+      tutteStrutture: true,
       dateZona: r.date,
       zoneSito: r.zoneSito,
     },
@@ -233,7 +238,8 @@ function descriviControllo(c: Controllo): string[] {
     ...(c.contesto.monitora === false
       ? [`⏸ Non monitorato: dati cancellati alle ${quando(scade)} (/disdici ${c.id} per disdire)`]
       : [
-          `🔎 Prima libera nella struttura: ${c.contesto.primaData ? formatoData(c.contesto.primaData.data) : "nessuna"}`,
+          `🏥 Cerco ${descriviScelta(presidiDi(c.contesto), zoneDi(c.contesto))}`,
+          `🔎 Prima libera: ${c.contesto.primaData ? formatoData(c.contesto.primaData.data) : "nessuna"}`,
           `Date anticipate al momento: ${c.contesto.notificate.length}`,
           ultimo,
         ]),
@@ -290,7 +296,12 @@ async function date(argomenti: string[], chatId: string, utenteId: string, ctx: 
   }
   const { appuntamento, anticipate, primaData } = aggiornato.contesto;
   if (anticipate.length > 0) {
-    await ctx.tg.manda(chatId, messaggioAnticipate(c.id, appuntamento, anticipate, new Set()), tastieraPrenota(c.id, anticipate));
+    const scelta = presidiDi(aggiornato.contesto);
+    await ctx.tg.manda(
+      chatId,
+      messaggioAnticipate(c.id, appuntamento, anticipate, new Set(), scelta === "tutte" ? "tutte" : scelta.length),
+      tastieraPrenota(c.id, anticipate),
+    );
     return;
   }
   await ctx.tg.manda(

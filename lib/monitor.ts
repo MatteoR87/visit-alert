@@ -55,13 +55,15 @@ export function salvaProposte(p: Proposte | undefined, date: DataLibera[]): Prop
 }
 
 export type GiroSito = (dati: DatiRicetta, opz: OpzioniGiro) => Promise<EsitoSito>;
-export type CercaSito = (dati: DatiRicetta, tipo: Tipo, filtri: Filtri) => Promise<EsitoRicerca>;
+export type CercaSito = (dati: DatiRicetta, tipo: Tipo, filtri: Filtri, opz?: { scadenza?: number }) => Promise<EsitoRicerca>;
 export type AnteprimaSito = typeof anteprimaRicetta;
 
 export type Contesto = {
   db: Client;
   chiave: Buffer;
   tg: Pick<Telegram, "manda">;
+  /** Oltre quest'ora (ms) i giri non cercano altre zone (la funzione deve finire con la ricetta sbloccata). */
+  scadenza?: number;
   /** Sostituibili nei test. */
   giro?: GiroSito;
   cerca?: CercaSito;
@@ -102,7 +104,7 @@ export async function controllaUno(c: Controllo, ctx: Contesto): Promise<Esito> 
 async function controllaAnticipa(c: ControlloAnticipa, ctx: Contesto): Promise<Esito> {
   let r: EsitoSito;
   try {
-    r = await (ctx.giro ?? giroSito)(c.dati, { tipo: c.tipo, zona: c.contesto.zona, zone: c.contesto.zone });
+    r = await (ctx.giro ?? giroSito)(c.dati, { tipo: c.tipo, zona: c.contesto.zona, zone: c.contesto.zone, scadenza: ctx.scadenza });
   } catch (e) {
     return errore(c, e, ctx);
   }
@@ -135,7 +137,7 @@ async function controllaAnticipa(c: ControlloAnticipa, ctx: Contesto): Promise<E
   if (nuove.size > 0)
     await ctx.tg.manda(
       c.chatId,
-      messaggioAnticipate(c.id, r.appuntamento, anticipate, nuove, presidi.length),
+      messaggioAnticipate(c.id, r.appuntamento, anticipate, nuove, presidi === "tutte" ? "tutte" : presidi.length),
       tastieraPrenota(c.id, anticipate),
     );
 
@@ -149,7 +151,7 @@ async function controllaAnticipa(c: ControlloAnticipa, ctx: Contesto): Promise<E
       zona: r.zona,
       notificate: anticipate.map(chiaveData),
       anticipate,
-      primaData: r.date.find((d) => presidi.includes(d.presidio.codice)) ?? null,
+      primaData: r.date.find((d) => presidi === "tutte" || presidi.includes(d.presidio.codice)) ?? null,
       proposte: salvaProposte(r.proposte, anticipate),
       dateZona: r.date,
     },
@@ -172,7 +174,7 @@ export function nuoveDaNotificare(primi: DataLibera[], prima: DataLibera[], noti
 async function controllaCerca(c: ControlloCerca, ctx: Contesto): Promise<Esito> {
   let r: EsitoRicerca;
   try {
-    r = await (ctx.cerca ?? cercaNuova)(c.dati, c.tipo, c.contesto.filtri);
+    r = await (ctx.cerca ?? cercaNuova)(c.dati, c.tipo, c.contesto.filtri, { scadenza: ctx.scadenza });
   } catch (e) {
     return errore(c, e, ctx);
   }

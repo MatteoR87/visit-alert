@@ -78,8 +78,10 @@ test("/anticipa: cancella il messaggio, salva cifrato, propone le strutture e pa
   assert.match(scelta.testo, /gio 29\/04\/2027 08:30/);
   assert.match(scelta.testo, /nessuna data libera prima della tua/);
   const pulsanti = scelta.tastiera!.flat();
-  assert.ok(pulsanti.some((p) => p.callback_data === "a:1:P1" && p.text.startsWith("✅ Luogo P1 · 1 data, dal 05/05/2027")));
-  assert.ok(pulsanti.some((p) => p.callback_data === "m:1"));
+  assert.ok(pulsanti.some((p) => p.callback_data === "a:1:P1" && p.text.startsWith("✅ Luogo P1 · 1 data, dal 05/05/2027")), "P1 spuntata");
+  assert.ok(pulsanti.some((p) => p.callback_data === "m:1"), "pulsante ✅ Avvia");
+  assert.ok(pulsanti.some((p) => p.callback_data === "am:1"), "pulsante solo la struttura dell'appuntamento");
+  assert.match(scelta.testo, /Strutture:<\/b> <b>tutte<\/b>/);
 
   // Nel database niente dati sanitari in chiaro.
   const grezzo = JSON.stringify((await db.execute("SELECT * FROM controlli")).rows);
@@ -95,7 +97,7 @@ test("/anticipa: cancella il messaggio, salva cifrato, propone le strutture e pa
   assert.equal(c.contesto.monitora, true);
 });
 
-test("/anticipa: altre strutture della provincia; il giro avvisa per tutte quelle scelte", async () => {
+test("/anticipa: tutte le strutture della provincia, poi solo alcune; il giro avvisa per quelle scelte", async () => {
   const { db, tg, sito, ctx, scrivi, tocca } = await ambiente();
   sito.stato.esito = {
     appuntamento: appuntamento(),
@@ -105,10 +107,15 @@ test("/anticipa: altre strutture della provincia; il giro avvisa per tutte quell
   };
   await scrivi(`/anticipa ${CF} ${CIFRE} ${NRE}`);
   const scelta = tg.conPulsanti!;
-  assert.doesNotMatch(scelta.testo, /02\/04\/2027/); // ALTRO non è ancora scelta
+  // Si parte da tutte: le date prima della tua di ALTRO e TERZO ci sono già.
+  assert.match(scelta.testo, /1\. ven 02\/04\/2027 08:30 — Luogo ALTRO/);
+  assert.match(scelta.testo, /2\. sab 03\/04\/2027 08:30 — Luogo TERZO/);
+  await tocca("am:1", scelta.id); // solo la struttura dell'appuntamento
+  assert.match(scelta.testo, /nessuna data libera prima della tua nella struttura scelta/);
   await tocca("a:1:ALTRO", scelta.id);
   assert.match(scelta.testo, /1\. ven 02\/04\/2027 08:30 — Luogo ALTRO/);
-  assert.ok(scelta.tastiera!.flat().some((p) => p.text.startsWith("✅ Luogo ALTRO")));
+  assert.doesNotMatch(scelta.testo, /TERZO \(/);
+  assert.ok(scelta.tastiera!.flat().some((p) => p.text.startsWith("✅ Luogo ALTRO")), "ALTRO spuntata");
   await tocca("a:1:P1", scelta.id); // si può togliere anche la propria, se ne resta un'altra
   await tocca("a:1:ALTRO", scelta.id);
   assert.match(tg.risposte.at(-1)!.testo ?? "", /unica scelta/);
@@ -170,10 +177,14 @@ test("/anticipa: 📍 Cambia provincia cerca nelle zone scelte; il cron e le str
   await tocca("azok:1", m.id);
   assert.deepEqual(zoneChieste.at(-1), ["015146", "013%"]);
   assert.match(m.testo, /Province: MILANO, COMO/);
-  assert.ok(m.tastiera!.flat().some((p) => p.callback_data === "a:1:MI1" && p.text.startsWith("▫️ Luogo MI1 · 2 date")));
-  await tocca("a:1:MI1", m.id);
-  await tocca("a:1:P1", m.id); // la struttura dell'appuntamento (senza date qui) si può togliere ora
+  // Si parte da tutte le strutture: MI1 e CO1 già spuntate, le date di entrambe in elenco.
+  const testi = m.tastiera!.flat().map((p) => p.text);
+  assert.ok(testi.some((t) => t.startsWith("✅ Luogo MI1 · 2 date")), "MI1 spuntata");
+  assert.match(m.testo, /in tutte le strutture di MILANO, COMO/);
+  assert.match(m.testo, /02\/03\/2027 08:30 — Luogo CO1/);
+  await tocca("a:1:CO1", m.id); // tolta: resta solo MI1
   assert.match(m.testo, /1\. lun 01\/03\/2027 08:30 — Luogo MI1/);
+  assert.doesNotMatch(m.testo, /Luogo CO1\n/);
   await tocca("m:1", m.id);
 
   const [c] = await leggiControlli(db, CHIAVE);
@@ -217,7 +228,8 @@ test("giro: una data anticipata nuova si notifica una volta, con tutte le altre"
   assert.equal(esito.notificato, 1);
   assert.equal(tg.messaggi.length, n + 1);
   assert.match(tg.ultimo, /🆕 gio 01\/04\/2027 08:30/);
-  assert.doesNotMatch(tg.ultimo, /02\/04\/2027/); // altro presidio
+  assert.match(tg.ultimo, /In tutte le strutture/); // /anticipa parte da tutte le strutture della provincia
+  assert.match(tg.ultimo, /🆕 ven 02\/04\/2027 08:30 — Luogo ALTRO/);
 
   sito.stato.esito = { ...sito.stato.esito, date: [libera("20270401083000"), libera("20270403083000")] };
   const [c] = await leggiControlli(db, CHIAVE);
@@ -281,7 +293,8 @@ test("/stato, /date e /stop", async () => {
   await tocca("m:1", tg.messaggi.at(-2)!.id);
   await scrivi("/stato");
   assert.match(tg.ultimo, /#1/);
-  assert.match(tg.ultimo, /Prima libera nella struttura: mer 05\/05\/2027/);
+  assert.match(tg.ultimo, /Cerco in tutte le strutture/);
+  assert.match(tg.ultimo, /Prima libera: mer 05\/05\/2027/);
 
   await scrivi("/date");
   assert.match(tg.ultimo, /Nessuna data libera prima della tua/);

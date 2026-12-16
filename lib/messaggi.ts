@@ -96,14 +96,16 @@ export function messaggioAnticipate(
   appuntamento: Appuntamento,
   anticipate: DataLibera[],
   nuove: Set<string>,
-  nStrutture = 1,
+  strutture: number | "tutte" = 1,
 ): string {
+  const dove =
+    strutture === "tutte" ? "In tutte le strutture" : strutture > 1 ? `Nelle ${strutture} strutture scelte` : "Nella struttura scelta";
   return [
     `🎉 <b>Date libere prima del tuo appuntamento</b> (controllo #${id})`,
     "",
     descriviAppuntamento(appuntamento),
     "",
-    `${nStrutture > 1 ? `Nelle ${nStrutture} strutture scelte` : "Nella stessa struttura"} (${anticipate.length}):`,
+    `${dove} (${anticipate.length}):`,
     elencoDate(anticipate, appuntamento, nuove),
     "",
     `Per spostarlo tocca 📅 e il numero (ti chiedo conferma), oppure <a href="${SITO}">PrenotaSalute</a> → "Sposta", o 800 638638. I posti possono sparire in fretta.`,
@@ -145,8 +147,15 @@ export function descriviFiltri(f: Filtri): string {
   ].join("\n");
 }
 
+/** "in tutte le strutture di VARESE, COMO", "nelle 3 strutture scelte", "nella struttura scelta". */
+export function descriviScelta(presidi: string[] | "tutte", zone: { descrizione?: unknown; codice?: unknown }[]) {
+  if (presidi === "tutte")
+    return `in tutte le strutture ${zone.length > 0 ? `di ${zone.map((z) => html(nomeZona(z))).join(", ")}` : "della provincia"}`;
+  return presidi.length > 1 ? `nelle ${presidi.length} strutture scelte` : "nella struttura scelta";
+}
+
 /** Quante strutture si mostrano come pulsanti (le prime per data). */
-export const MAX_STRUTTURE_MOSTRATE = 20;
+export const MAX_STRUTTURE_MOSTRATE = 40;
 
 /** Un pulsante per struttura: "✅" se scelta, con il numero di date e la prima. */
 export function tastieraStrutture(elenco: Struttura[], scelte: string[], dato: (codice: string) => string): Tastiera {
@@ -191,7 +200,7 @@ export function messaggioRisultati(
 export const AIUTO = [
   "<b>visit-alert</b>: cerco date su PrenotaSalute e ti avviso quando se ne liberano di migliori.",
   "",
-  "<code>/anticipa CODICEFISCALE CIFRE NRE</code> per una ricetta già prenotata: ti mostro le date prima del tuo appuntamento, scegli le strutture della provincia (la tua è già scelta) e con ✅ Avvia il controllo ti avviso quando se ne libera una.",
+  "<code>/anticipa CODICEFISCALE CIFRE NRE</code> per una ricetta già prenotata: ti mostro le date prima del tuo appuntamento in tutte le strutture della provincia (puoi sceglierne solo alcune o cambiare province, anche tutte) e con ✅ Avvia il controllo ti avviso quando se ne libera una.",
   "<code>/cerca CODICEFISCALE CIFRE NRE</code> per cercare una visita: scegli con i pulsanti province, periodo, fascia oraria e strutture, ti mostro le prime 10 date e, solo se tocchi 🔔, ti avviso quando ne compaiono di migliori.",
   "CIFRE sono le ultime 5 cifre della tessera sanitaria, NRE il numero di ricetta elettronica. Il messaggio viene cancellato subito; i dati si salvano cifrati.",
   "Facoltativo in fondo: <code>O</code> (prima visita) o <code>Z</code> (controllo), se quello trovato in automatico è sbagliato.",

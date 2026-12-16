@@ -1,7 +1,7 @@
 // Comandi del bot Telegram (vedi README e AIUTO in messaggi.ts).
 import type { Client } from "@libsql/client";
 import { cercaMigliori, gestisciZone, schermataAnticipa, toccaStruttura } from "./anticipa.js";
-import { avviaCerca, gestisciMonitoraggio, gestisciPulsante, gestisciTesto, type ContestoCerca } from "./cerca.js";
+import { avviaCerca, gestisciLimite, gestisciMonitoraggio, gestisciPulsante, gestisciTesto, type ContestoCerca } from "./cerca.js";
 import { chiaveData, dateAnticipate, ErroreUtente, giroSito, type Tipo } from "./controllo.js";
 import { leggiDatiRicetta } from "./dati.js";
 import {
@@ -119,6 +119,7 @@ async function pulsante(q: any, ctx: ContestoBot) {
   const dato = String(q.data ?? "");
   if (dato.startsWith("c:")) return gestisciPulsante(q, utenteId, ctx);
   if (dato.startsWith("m:") || dato.startsWith("mx:")) return gestisciMonitoraggio(q, utenteId, ctx);
+  if (dato.startsWith("ml:")) return gestisciLimite(q, utenteId, ctx);
   if (dato.startsWith("a:")) return toccaStruttura(q, utenteId, ctx);
   if (/^az(z|ok|x)?:/.test(dato)) return gestisciZone(q, utenteId, ctx);
   if (dato.startsWith("ap:")) return cercaMigliori(q, utenteId, ctx);

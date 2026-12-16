@@ -32,7 +32,7 @@ function giornoValido(y: number, m: number, d: number) {
 }
 
 /** "GG/MM[/AAAA]" → AAAAMMGG; senza anno: il primo non prima di `minimo` (AAAAMMGG). */
-function leggiGiorno(t: string, minimo: string): string | null {
+export function leggiGiorno(t: string, minimo: string): string | null {
   const m = t.trim().match(/^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2}|\d{4}))?$/);
   if (!m) return null;
   const d = Number(m[1]);

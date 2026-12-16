@@ -23,7 +23,7 @@ import {
   type Tipo,
   type Zona,
 } from "./controllo.js";
-import { leggiDatiRicetta, leggiFasce, leggiPeriodo, ordinaFasce, piuGiorni } from "./dati.js";
+import { formatoGiorno, leggiDatiRicetta, leggiFasce, leggiGiorno, leggiPeriodo, ordinaFasce, piuGiorni } from "./dati.js";
 import {
   aggiornaControllo,
   cancellaBozza,
@@ -392,9 +392,23 @@ export async function gestisciPulsante(q: any, utenteId: string, ctx: ContestoCe
   await salvaEMostra(b, utenteId, chatId, ctx, false);
 }
 
-/** Testo scritto durante la procedura (periodo o orario a mano). true se era per la procedura. */
+/** La domanda "fino a che data?" dopo 🔔, in attesa della risposta (nella tabella bozze). */
+type AttesaLimite = { attesaLimite: number; messaggio: number };
+
+/** Testo scritto durante la procedura (periodo o orario a mano) o la data limite dopo 🔔. true se era per il bot. */
 export async function gestisciTesto(testo: string, chatId: string, utenteId: string, ctx: ContestoCerca): Promise<boolean> {
-  const b = await leggiBozza<Bozza>(ctx.db, ctx.chiave, utenteId);
+  const x = await leggiBozza<Bozza | AttesaLimite>(ctx.db, ctx.chiave, utenteId);
+  if (x && "attesaLimite" in x) {
+    const giorno = leggiGiorno(testo, oggi(ctx));
+    if (!giorno) {
+      await ctx.tg.manda(chatId, "Non ho capito la data. Scrivi per esempio <code>31/01/2027</code> o <code>31/1</code>.");
+      return true;
+    }
+    // "Prima del giorno indicato": l'ultimo giorno buono è quello prima.
+    await attivaRicerca(x.attesaLimite, piuGiorni(giorno, -1), `prima del ${formatoGiorno(giorno)}`, chatId, x.messaggio, utenteId, ctx);
+    return true;
+  }
+  const b = x;
   if (!b || (b.passo !== "periodo" && b.passo !== "orario")) return false;
   if (b.passo === "periodo") {
     const p = leggiPeriodo(testo, oggi(ctx));
@@ -469,8 +483,70 @@ async function avvia(b: Bozza, utenteId: string, chatId: string, ctx: ContestoCe
   );
 }
 
+/** "Qualsiasi data" / "Entro N giorni" (ml:<id>:<giorni>, 0 = qualsiasi) dopo 🔔. */
+export async function gestisciLimite(q: any, utenteId: string, ctx: ContestoCerca) {
+  const [, n, g] = String(q.data ?? "").split(":");
+  const chatId = String(q.message?.chat?.id ?? "");
+  const giorni = Number(g);
+  await ctx.tg.rispondiPulsante(q.id);
+  await attivaRicerca(
+    Number(n),
+    giorni > 0 ? piuGiorni(oggi(ctx), giorni) : null,
+    giorni > 0 ? `entro ${giorni} giorni (fino al ${formatoGiorno(piuGiorni(oggi(ctx), giorni))})` : null,
+    chatId,
+    Number(q.message?.message_id ?? 0),
+    utenteId,
+    ctx,
+  );
+}
+
 /**
- * "🔔" (m:<id>): il cron ripete la ricerca (o il controllo, dopo una prenotazione) da adesso.
+ * Mette la ricerca nel cron. `al` (AAAAMMGG, incluso): l'ultimo giorno per cui avvisare; null = il periodo
+ * scelto con /cerca. Il limite diventa la fine del periodo della ricerca (filtri.al).
+ */
+async function attivaRicerca(
+  id: number,
+  al: string | null,
+  descrizione: string | null,
+  chatId: string,
+  messaggio: number,
+  utenteId: string,
+  ctx: ContestoCerca,
+) {
+  const c = (await leggiControlli(ctx.db, ctx.chiave, utenteId)).find((x) => x.id === id);
+  if (!c || c.modalita !== "cerca") {
+    await cancellaBozza(ctx.db, utenteId);
+    await ctx.tg.modifica(chatId, messaggio, "Questa ricerca non c'è più (dati già cancellati): rifalla con /cerca.");
+    return;
+  }
+  const f = c.contesto.filtri;
+  if (al !== null && (al < oggi(ctx) || (f.dal && al < f.dal))) {
+    await ctx.tg.manda(
+      chatId,
+      `Quella data è troppo vicina${f.dal ? ` (la ricerca parte dal ${formatoGiorno(f.dal)})` : ""}: scrivine una più avanti.`,
+    );
+    return;
+  }
+  const filtri = al !== null ? { ...f, al } : f;
+  await aggiornaControllo(ctx.db, ctx.chiave, {
+    id: c.id,
+    tipo: c.tipo,
+    errori: c.errori,
+    ultimoEsito: c.ultimoEsito,
+    contesto: { ...c.contesto, filtri, monitora: true },
+  });
+  await cancellaBozza(ctx.db, utenteId);
+  const quando = descrizione ?? (f.al ? `fino al ${formatoGiorno(f.al)} (il periodo della ricerca)` : "per qualsiasi data migliore");
+  await ctx.tg.modifica(
+    chatId,
+    messaggio,
+    `🔔 <b>Ricerca #${c.id} attiva</b>: la ripeto ogni 15 minuti di giorno (ogni ora di notte) e ti avviso per date nuove ${quando}. /stop ${c.id} per fermarla.`,
+  );
+}
+
+/**
+ * "🔔" (m:<id>): per una ricerca chiede fino a che data avvisare, poi il cron la ripete; per un controllo lo
+ * mette subito nel cron.
  * "✖️" (mx:<id>): lo chiude e cancella i dati.
  */
 export async function gestisciMonitoraggio(q: any, utenteId: string, ctx: ContestoCerca) {
@@ -493,6 +569,26 @@ export async function gestisciMonitoraggio(q: any, utenteId: string, ctx: Contes
     await ctx.tg.rispondiPulsante(q.id, "Chiuso");
     await ctx.tg.pulsanti(chatId, messaggio, []);
     await ctx.tg.manda(chatId, `✖️ ${cosa} #${c.id} ${c.modalita === "cerca" ? "chiusa" : "chiuso"}. Ho cancellato i suoi dati (codice fiscale, tessera, ricetta).`);
+    return;
+  }
+  if (c.modalita === "cerca" && c.contesto.monitora === false) {
+    // Prima di metterla nel cron: fino a che data interessano gli avvisi (ml:<id>:<giorni>, o scritta).
+    await ctx.tg.rispondiPulsante(q.id);
+    await ctx.tg.pulsanti(chatId, messaggio, senzaRiga);
+    const domanda = await ctx.tg.manda(
+      chatId,
+      `🔔 <b>Ricerca #${c.id}: fino a che data ti avviso?</b>\nTi scrivo solo per date nuove <b>prima</b> del giorno che indichi. Scrivilo (per esempio <code>31/01/2027</code> o <code>31/1</code>) o scegli qui sotto.`,
+      [
+        [{ text: "Qualsiasi data", callback_data: `ml:${c.id}:0` }],
+        [
+          { text: "Entro 30 giorni", callback_data: `ml:${c.id}:30` },
+          { text: "Entro 60 giorni", callback_data: `ml:${c.id}:60` },
+          { text: "Entro 90 giorni", callback_data: `ml:${c.id}:90` },
+        ],
+        [{ text: "✖️ Chiudi la ricerca", callback_data: `mx:${c.id}` }],
+      ],
+    );
+    await scriviBozza(ctx.db, ctx.chiave, utenteId, chatId, { attesaLimite: c.id, messaggio: domanda });
     return;
   }
   if (c.contesto.monitora === false) {

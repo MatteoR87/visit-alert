@@ -154,8 +154,13 @@ del sito, poi chiede con i pulsanti:
 La ricerca si salva (cifrata) come controllo in modalità `cerca` **non monitorato** (`contesto.monitora: false`):
 i dati servono ai pulsanti 📅, ma **il cron non la ripete**. Senza 🔔 si cancella dopo un'ora (al primo giro del
 cron), con ✖️ subito; `/stato` la mostra come ⏸ con l'ora di cancellazione e `/date N` la rifà una volta.
-Solo dopo **🔔** il cron la ripete: arriva un messaggio con le prime 10 date (🆕 le nuove) quando ce n'è una mai
-mandata e, se l'elenco era già di 10, migliore dell'ultima. Le ricerche salvate prima di questa modifica (senza
+**🔔** chiede **fino a che data** avvisare: **Qualsiasi data** (resta il periodo scelto), **Entro 30/60/90
+giorni** (`ml:<id>:<giorni>`) o una data scritta (`31/01/2027`, `31/1`: avvisi solo per date **prima** di quel
+giorno). Il limite diventa la fine del periodo della ricerca (`filtri.al`, per una data scritta il giorno
+prima), anche nella ricerca sul sito; una data passata o prima dell'inizio del periodo si rifiuta. La domanda
+aspetta la risposta nella tabella `bozze` (al posto di una procedura `/cerca` in corso). Solo dopo la risposta il
+cron la ripete: arriva un messaggio con le prime 10 date (🆕 le nuove) quando ce n'è una mai mandata e, se
+l'elenco era già di 10, migliore dell'ultima. Le ricerche salvate prima di questa modifica (senza
 `monitora`) restano monitorate.
 
 La procedura sta nella tabella `bozze` (cifrata) e scade dopo un'ora; i pulsanti di un passo vecchio non fanno

@@ -83,7 +83,7 @@ export function tastieraRicerca(id: number, date: DataLibera[], monitora: boolea
 
 /** Il testo sotto i risultati di una ricerca non monitorata. */
 export const NON_MONITORATA =
-  "ℹ️ Non ripeto questa ricerca. Tocca 🔔 se vuoi che la ricontrolli ogni 15 minuti di giorno (ogni ora di notte) e ti avvisi quando compaiono date migliori. Altrimenti tra un'ora cancello i dati (o subito con ✖️).";
+  "ℹ️ Non ripeto questa ricerca. Tocca 🔔 se vuoi che la ricontrolli ogni 15 minuti di giorno (ogni ora di notte) e ti avvisi quando compaiono date migliori: ti chiedo fino a che data. Altrimenti tra un'ora cancello i dati (o subito con ✖️).";
 
 export function elencoDate(date: DataLibera[], appuntamento: Appuntamento, nuove?: Set<string>): string {
   const righe = date.slice(0, MAX_DATE).map((d, i) => riga(d, i, appuntamento, nuove));

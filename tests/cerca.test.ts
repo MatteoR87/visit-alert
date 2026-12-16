@@ -390,7 +390,10 @@ test("ricerca senza 🔔: il cron non la ripete e dopo un'ora la cancella; con �
   assert.equal((await leggiControlli(db, CHIAVE)).length, 1); // ma resta, per i pulsanti 📅
 
   await tocca("m:1", risultati);
-  assert.match(tg.ultimo, /🔔 Ricerca #1: la ripeto/);
+  assert.match(tg.ultimo, /fino a che data ti avviso\?/);
+  assert.equal((await giro()).controlli, 0); // non ancora: aspetta la data
+  await tocca("ml:1:0", tg.conPulsanti!.id);
+  assert.match(tg.messaggi.find((m) => /Ricerca #1 attiva/.test(m.testo))!.testo, /per qualsiasi data migliore/);
   assert.equal((await giro()).controlli, 1);
   assert.equal(ricerche.length, 2);
 
@@ -439,6 +442,46 @@ test("/cerca: dopo l'orario le strutture trovate; risultati e cron solo in quell
 
   const [c] = await leggiControlli(db, CHIAVE);
   assert.deepEqual(c.modalita === "cerca" && c.contesto.filtri.presidi!.map((p) => p.codice), ["P2"]);
+});
+
+test("🔔 con una data scritta: avvisi solo per date prima di quel giorno (filtri.al = il giorno prima)", async () => {
+  const { db, tg, scrivi, tocca } = await ambiente({ tipo: "O" });
+  await scrivi(`/cerca ${CF} ${CIFRE} ${NRE}`);
+  await tocca("c:z:012%");
+  await tocca("c:z:ok");
+  await tocca("c:d:0");
+  await tocca("c:o:ok");
+  await tocca("c:s:ok");
+  await tocca("c:ok");
+  await tocca("m:1");
+  const domanda = tg.conPulsanti!;
+  await scrivi("boh");
+  assert.match(tg.ultimo, /Non ho capito la data/);
+  await scrivi("1/12/2025"); // passata
+  assert.match(tg.ultimo, /troppo vicina/);
+  await scrivi("15/1/2027");
+  assert.match(tg.messaggi.find((m) => m.id === domanda.id)!.testo, /Ricerca #1 attiva.*prima del 15\/01\/2027/s);
+  const [c] = await leggiControlli(db, CHIAVE);
+  assert.equal(c.contesto.monitora, true);
+  assert.equal(c.modalita === "cerca" && c.contesto.filtri.al, "20270114");
+  // Il testo dopo non va più alla domanda.
+  await scrivi("20/1");
+  assert.match(tg.ultimo, /Scrivi \/aiuto/);
+});
+
+test("🔔 entro N giorni", async () => {
+  const { db, scrivi, tocca, tg } = await ambiente({ tipo: "O" });
+  await scrivi(`/cerca ${CF} ${CIFRE} ${NRE}`);
+  await tocca("c:z:012%");
+  await tocca("c:z:ok");
+  await tocca("c:d:0");
+  await tocca("c:o:ok");
+  await tocca("c:s:ok");
+  await tocca("c:ok");
+  await tocca("m:1");
+  await tocca("ml:1:30", tg.conPulsanti!.id);
+  const [c] = await leggiControlli(db, CHIAVE);
+  assert.equal(c.modalita === "cerca" && c.contesto.filtri.al, "20261224"); // ORA = 24/11/2026
 });
 
 test("/stato e /stop mostrano anche le ricerche", async () => {

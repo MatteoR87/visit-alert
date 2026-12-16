@@ -483,21 +483,11 @@ async function avvia(b: Bozza, utenteId: string, chatId: string, ctx: ContestoCe
   );
 }
 
-/** "Qualsiasi data" / "Entro N giorni" (ml:<id>:<giorni>, 0 = qualsiasi) dopo 🔔. */
+/** "Qualsiasi data" (ml:<id>:0) dopo 🔔: nessun limite oltre il periodo scelto con /cerca. */
 export async function gestisciLimite(q: any, utenteId: string, ctx: ContestoCerca) {
-  const [, n, g] = String(q.data ?? "").split(":");
-  const chatId = String(q.message?.chat?.id ?? "");
-  const giorni = Number(g);
+  const [, n] = String(q.data ?? "").split(":");
   await ctx.tg.rispondiPulsante(q.id);
-  await attivaRicerca(
-    Number(n),
-    giorni > 0 ? piuGiorni(oggi(ctx), giorni) : null,
-    giorni > 0 ? `entro ${giorni} giorni (fino al ${formatoGiorno(piuGiorni(oggi(ctx), giorni))})` : null,
-    chatId,
-    Number(q.message?.message_id ?? 0),
-    utenteId,
-    ctx,
-  );
+  await attivaRicerca(Number(n), null, null, String(q.message?.chat?.id ?? ""), Number(q.message?.message_id ?? 0), utenteId, ctx);
 }
 
 /**
@@ -577,14 +567,9 @@ export async function gestisciMonitoraggio(q: any, utenteId: string, ctx: Contes
     await ctx.tg.pulsanti(chatId, messaggio, senzaRiga);
     const domanda = await ctx.tg.manda(
       chatId,
-      `🔔 <b>Ricerca #${c.id}: fino a che data ti avviso?</b>\nTi scrivo solo per date nuove <b>prima</b> del giorno che indichi. Scrivilo (per esempio <code>31/01/2027</code> o <code>31/1</code>) o scegli qui sotto.`,
+      `🔔 <b>Ricerca #${c.id}: fino a che data ti avviso?</b>\n✍️ <b>Scrivi la data</b> qui in chat, per esempio <code>31/01/2027</code> (o <code>31/1</code>): ti scrivo solo per date nuove <b>prima</b> di quel giorno.\nSenza limite: <b>Qualsiasi data</b>.`,
       [
         [{ text: "Qualsiasi data", callback_data: `ml:${c.id}:0` }],
-        [
-          { text: "Entro 30 giorni", callback_data: `ml:${c.id}:30` },
-          { text: "Entro 60 giorni", callback_data: `ml:${c.id}:60` },
-          { text: "Entro 90 giorni", callback_data: `ml:${c.id}:90` },
-        ],
         [{ text: "✖️ Chiudi la ricerca", callback_data: `mx:${c.id}` }],
       ],
     );

@@ -455,6 +455,8 @@ test("🔔 con una data scritta: avvisi solo per date prima di quel giorno (filt
   await tocca("c:ok");
   await tocca("m:1");
   const domanda = tg.conPulsanti!;
+  assert.match(domanda.testo, /Scrivi la data/);
+  assert.deepEqual(domanda.tastiera!.flat().map((p) => p.callback_data), ["ml:1:0", "mx:1"]); // niente "entro N giorni"
   await scrivi("boh");
   assert.match(tg.ultimo, /Non ho capito la data/);
   await scrivi("1/12/2025"); // passata
@@ -467,21 +469,6 @@ test("🔔 con una data scritta: avvisi solo per date prima di quel giorno (filt
   // Il testo dopo non va più alla domanda.
   await scrivi("20/1");
   assert.match(tg.ultimo, /Scrivi \/aiuto/);
-});
-
-test("🔔 entro N giorni", async () => {
-  const { db, scrivi, tocca, tg } = await ambiente({ tipo: "O" });
-  await scrivi(`/cerca ${CF} ${CIFRE} ${NRE}`);
-  await tocca("c:z:012%");
-  await tocca("c:z:ok");
-  await tocca("c:d:0");
-  await tocca("c:o:ok");
-  await tocca("c:s:ok");
-  await tocca("c:ok");
-  await tocca("m:1");
-  await tocca("ml:1:30", tg.conPulsanti!.id);
-  const [c] = await leggiControlli(db, CHIAVE);
-  assert.equal(c.modalita === "cerca" && c.contesto.filtri.al, "20261224"); // ORA = 24/11/2026
 });
 
 test("/stato e /stop mostrano anche le ricerche", async () => {

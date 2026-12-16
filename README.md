@@ -118,6 +118,11 @@ mano restano solo le strutture che hanno date lì; se non ne resta nessuna si pa
 mostrate non si rimandano). **✖️ Annulla** cancella i dati. Fino ad allora il controllo non è monitorato e si
 cancella dopo un'ora.
 
+Ogni struttura si mostra con la sigla della provincia (es. "POLIAMBULATORIO … (PV)", da
+`unitaErogante.presidio.puntoIndirizzo.localita.siglaProvincia`, salvata come `presidio.provincia`) negli elenchi
+di date, nei pulsanti delle strutture, nelle conferme e in `/stato`; le date salvate prima ne sono senza fino al
+giro dopo.
+
 **Tante zone.** Ogni zona è una ricerca sul sito da 5-15 secondi a ogni giro (con 13 zone, un paio di minuti a
 controllo e 13 ricerche ogni 15 minuti, ciascuna delle quali trattiene per qualche minuto la sua prima data). Le
 funzioni hanno 300 secondi (`vercel.json`); un giro o una ricerca, oltre la scadenza (240 s dall'inizio del giro

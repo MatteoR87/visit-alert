@@ -5,7 +5,7 @@
 import type { Client } from "@libsql/client";
 import { chiaveData, type DataLibera } from "./controllo.js";
 import { cancellaControllo, leggiControlli, leggiStato, nuovoControllo, scriviStato, zoneDi, type Controllo } from "./db.js";
-import { descriviAppuntamento, formatoData } from "./messaggi.js";
+import { descriviAppuntamento, formatoData, nomeStruttura } from "./messaggi.js";
 import { InCoda } from "./prenota.js";
 import { prenotaData, type Bersaglio, type EsitoPrenotazione, type Riserva } from "./prenotazione.js";
 import { html, type Telegram } from "./telegram.js";
@@ -73,7 +73,7 @@ export async function chiediConferma(q: any, utenteId: string, ctx: ContestoPren
     "",
     `🩺 ${html(prestazione)}`,
     `🗓 <b>${formatoData(letto.bersaglio.data)}</b>`,
-    `🏥 ${html(d?.presidio.descrizione ?? letto.bersaglio.presidio)}${d?.unita ? `\n   ${html(d.unita)}` : ""}`,
+    `🏥 ${html(d ? nomeStruttura(d.presidio) : letto.bersaglio.presidio)}${d?.unita ? `\n   ${html(d.unita)}` : ""}`,
     "",
   ];
   if (daAnnullare)

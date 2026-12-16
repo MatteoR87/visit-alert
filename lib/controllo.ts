@@ -8,7 +8,8 @@ import { ErrorePrenota, InCoda, SessionePrenota, type OpzioniSessione } from "./
 /** O prima visita, Z controllo, U urgente: come li manda il sito. */
 export type Tipo = "O" | "Z" | "U";
 export type DatiRicetta = { codiceFiscale: string; cifre: string; nre: string };
-export type Luogo = { codice: string; descrizione: string };
+/** Presidio o agenda; per i presidi anche la sigla della provincia (es. "PV"), se il sito la dà. */
+export type Luogo = { codice: string; descrizione: string; provincia?: string };
 export type Appuntamento = {
   /** AAAAMMGGhhmmss, ora italiana. */
   data: string;
@@ -238,6 +239,13 @@ function luogo(x: any): Luogo {
   return { codice: String(x?.codice ?? ""), descrizione: String(x?.descrizioneEstesa ?? x?.descrizione ?? "") };
 }
 
+/** Un presidio con la sigla della sua provincia (puntoIndirizzo.localita.siglaProvincia), se il sito la dà. */
+function presidio(x: any): Luogo {
+  const l = luogo(x);
+  const sigla = x?.puntoIndirizzo?.localita?.siglaProvincia;
+  return sigla ? { ...l, provincia: String(sigla) } : l;
+}
+
 /** Il primo appuntamento futuro, non annullato, della ricetta. */
 export function scegliAppuntamento(ricetta: any, adesso: string): any | null {
   const singoli: any[] = ricetta?.appuntamenti?.singoli ?? [];
@@ -252,7 +260,7 @@ export function appuntamentoSemplice(a: any): Appuntamento {
   return {
     data: a.data,
     prestazione: String(a.prestazione?.descrizione ?? ""),
-    presidio: luogo(a.unitaErogante?.presidio),
+    presidio: presidio(a.unitaErogante?.presidio),
     agenda: luogo(a.agenda),
     unita: a.unitaErogante?.descrizione ?? null,
   };
@@ -266,7 +274,7 @@ export function leggiDisponibilita(r: any): DataLibera[] {
     if (!a || typeof a.data !== "string") continue;
     const x: DataLibera = {
       data: a.data,
-      presidio: luogo(a.unitaErogante?.presidio),
+      presidio: presidio(a.unitaErogante?.presidio),
       agenda: luogo(a.agenda),
       unita: a.unitaErogante?.descrizione ?? null,
     };
@@ -294,7 +302,7 @@ export function leggiProposte(r: any): Proposte {
   for (const d of r?.singole ?? []) {
     const a = d?.appuntamento;
     if (!a || typeof a.data !== "string" || !d.richiesta) continue;
-    out[chiaveData({ data: a.data, presidio: luogo(a.unitaErogante?.presidio), agenda: luogo(a.agenda), unita: null })] = d;
+    out[chiaveData({ data: a.data, presidio: presidio(a.unitaErogante?.presidio), agenda: luogo(a.agenda), unita: null })] = d;
   }
   return out;
 }

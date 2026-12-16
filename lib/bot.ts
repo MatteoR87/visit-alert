@@ -19,6 +19,7 @@ import {
   descriviAppuntamento,
   descriviFiltri,
   descriviScelta,
+  nomeStruttura,
   formatoData,
   formatoTipo,
   messaggioAnticipate,
@@ -224,7 +225,7 @@ function descriviControllo(c: Controllo): string[] {
     return [
       `<b>#${c.id}</b> 🔎 Ricerca: ${html(c.contesto.prestazione)}`,
       descriviFiltri(c.contesto.filtri),
-      `Prima data trovata: ${prima ? `${formatoData(prima.data)}, ${html(prima.presidio.descrizione)}` : "nessuna"}`,
+      `Prima data trovata: ${prima ? `${formatoData(prima.data)}, ${html(nomeStruttura(prima.presidio))}` : "nessuna"}`,
       c.contesto.monitora === false ? `⏸ Non monitorata: dati cancellati alle ${quando(scade)} (🔔 sotto i risultati per monitorarla)` : "🔔 Monitorata dal cron",
       ultimo,
     ];
@@ -233,7 +234,7 @@ function descriviControllo(c: Controllo): string[] {
   const scade = new Date(Date.parse(c.creato) + DURATA_RICERCA_SINGOLA_MS).toISOString();
   return [
     `<b>#${c.id}</b> ⏪ Anticipo: ${html(a.prestazione)}`,
-    `🏥 ${html(a.presidio.descrizione)}`,
+    `🏥 ${html(nomeStruttura(a.presidio))}`,
     `📅 Il tuo: ${formatoData(a.data)}`,
     ...(c.contesto.monitora === false
       ? [`⏸ Non monitorato: dati cancellati alle ${quando(scade)} (/disdici ${c.id} per disdire)`]

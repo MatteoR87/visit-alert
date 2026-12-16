@@ -29,10 +29,15 @@ export function formatoTipo(t: Tipo) {
   return t === "Z" ? "controllo" : t === "U" ? "urgente" : "prima visita";
 }
 
+/** "OSPEDALE … (PV)": la struttura con la sigla della provincia, se nota (testo semplice, da passare a html). */
+export function nomeStruttura(p: { descrizione: string; provincia?: string }): string {
+  return p.provincia ? `${p.descrizione} (${p.provincia})` : p.descrizione;
+}
+
 export function descriviAppuntamento(a: Appuntamento): string {
   return [
     `🩺 <b>${html(a.prestazione)}</b>`,
-    `🏥 ${html(a.presidio.descrizione)}${a.unita ? `\n   ${html(a.unita)}` : ""}`,
+    `🏥 ${html(nomeStruttura(a.presidio))}${a.unita ? `\n   ${html(a.unita)}` : ""}`,
     `📅 Appuntamento attuale: <b>${formatoData(a.data)}</b>`,
   ].join("\n");
 }
@@ -49,7 +54,7 @@ function riga(d: DataLibera, i: number, appuntamento: Appuntamento, nuove?: Set<
   const nuovo = nuove?.has(chiaveData(d)) ? "🆕 " : "";
   const dove =
     d.presidio.codice !== appuntamento.presidio.codice
-      ? ` — ${html(d.presidio.descrizione)}`
+      ? ` — ${html(nomeStruttura(d.presidio))}`
       : d.agenda.codice !== appuntamento.agenda.codice
         ? ` <i>(altra agenda: ${html(d.agenda.descrizione)})</i>`
         : "";
@@ -143,7 +148,7 @@ export function descriviFiltri(f: Filtri): string {
     `📍 Zone: ${f.zone.map((z) => html(nomeZona(z))).join(", ")}`,
     `📆 Periodo: ${periodo}`,
     `🕘 Orario: ${orario}`,
-    f.presidi && f.presidi.length > 0 ? `🏥 Strutture: ${f.presidi.map((p) => html(p.descrizione)).join(", ")}` : "🏥 Strutture: tutte",
+    f.presidi && f.presidi.length > 0 ? `🏥 Strutture: ${f.presidi.map((p) => html(nomeStruttura(p))).join(", ")}` : "🏥 Strutture: tutte",
   ].join("\n");
 }
 
@@ -160,7 +165,9 @@ export const MAX_STRUTTURE_MOSTRATE = 40;
 /** Un pulsante per struttura: "✅" se scelta, con il numero di date e la prima. */
 export function tastieraStrutture(elenco: Struttura[], scelte: string[], dato: (codice: string) => string): Tastiera {
   return elenco.slice(0, MAX_STRUTTURE_MOSTRATE).map((s) => {
-    const nome = s.presidio.descrizione.length > 38 ? `${s.presidio.descrizione.slice(0, 37)}…` : s.presidio.descrizione;
+    // Il nome si accorcia, la provincia resta.
+    const d = s.presidio.descrizione;
+    const nome = `${d.length > 34 ? `${d.slice(0, 33)}…` : d}${s.presidio.provincia ? ` (${s.presidio.provincia})` : ""}`;
     const quante = s.date === 0 ? "nessuna data" : `${s.date} ${s.date === 1 ? "data" : "date"}, dal ${formatoData(s.prima).slice(4, 14)}`;
     return [{ text: `${scelte.includes(s.presidio.codice) ? "✅" : "▫️"} ${nome} · ${quante}`, callback_data: dato(s.presidio.codice) }];
   });
@@ -168,7 +175,7 @@ export function tastieraStrutture(elenco: Struttura[], scelte: string[], dato: (
 
 function rigaRisultato(d: DataLibera, i: number, nuove?: Set<string>) {
   const segno = nuove?.has(chiaveData(d)) ? "🆕 " : "";
-  return `${numero(i)} ${segno}<b>${formatoData(d.data)}</b> — ${html(d.presidio.descrizione)}${d.unita ? `\n    <i>${html(d.unita)}</i>` : ""}`;
+  return `${numero(i)} ${segno}<b>${formatoData(d.data)}</b> — ${html(nomeStruttura(d.presidio))}${d.unita ? `\n    <i>${html(d.unita)}</i>` : ""}`;
 }
 
 export function messaggioRisultati(

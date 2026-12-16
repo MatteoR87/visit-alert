@@ -157,6 +157,26 @@ test("ricerca: se fallisce in tutte le zone è un errore (e la ricetta si sblocc
   assert.equal(chiamate.at(-1)!.destinazione, "pgpcitt_sblocca_ricetta_elettronica");
 });
 
+test("provincia accanto alla struttura: letta dal sito e mostrata nei risultati e nei pulsanti", async () => {
+  const { leggiDisponibilita, strutture } = await import("../lib/controllo.js");
+  const { messaggioRisultati, tastieraStrutture } = await import("../lib/messaggi.js");
+  const [d] = leggiDisponibilita({
+    singole: [
+      {
+        appuntamento: {
+          data: "20270211110500",
+          unitaErogante: { presidio: { codice: "002202", descrizione: "POLIAMBULATORIO", puntoIndirizzo: { localita: { siglaProvincia: "PV" } } } },
+          agenda: { codice: "A", descrizione: "" },
+        },
+      },
+    ],
+  });
+  assert.deepEqual(d.presidio, { codice: "002202", descrizione: "POLIAMBULATORIO", provincia: "PV" });
+  const testo = messaggioRisultati(1, "VISITA", { zone: [], dal: null, al: null }, [d]);
+  assert.match(testo, /— POLIAMBULATORIO \(PV\)/);
+  assert.equal(tastieraStrutture(strutture([d]), [], (c) => c)[0][0].text, "▫️ POLIAMBULATORIO (PV) · 1 data, dal 11/02/2027");
+});
+
 test("ricerca oltre la scadenza: le zone restanti si saltano (segnalate) e la ricetta si sblocca", async () => {
   const { f, chiamate } = sitoFinto({
     pgpcitt_ricerca_ricetta: () => ricettaSito([]),

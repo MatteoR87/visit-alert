@@ -1,0 +1,59 @@
+{
+  "$schema": "https://raw.githubusercontent.com/fbar11/agents-flow/main/schema/agenti.schema.json",
+  "progetto": {
+    "nome": "visit-alert",
+    "descrizione": "bot Telegram per avvisi, prenotazioni e disdette su PrenotaSalute (Regione Lombardia), funzioni Vercel senza framework e Turso"
+  },
+  "repository": "MatteoR87/visit-alert",
+  "approvatore": "MatteoR87",
+  "bot": "VisitAlertBot",
+  "bot_dipendenze": "app/dependabot",
+  "lingua": "it",
+  "fuso": "Europe/Rome",
+  "agenti": ["smista", "specifica", "sviluppa", "revisione", "rilascio", "verifiche", "guardia", "stato"],
+  "sito": {
+    "url": "https://visit-alert.vercel.app",
+    "health": "/api/health",
+    "campo_commit": "commit",
+    "pagine": [],
+    "pagina_dalla_sitemap": null
+  },
+  "hosting": {
+    "tipo": "vercel",
+    "team": "team_jxb26qAVtz90vJUHzGFU8G5e",
+    "progetti": [{ "nome": "visit-alert", "id": "prj_trgasxBkO4ggqNNPQTntAqyQN1M2", "ruolo": "sito" }],
+    "senza_deploy": [],
+    "ambiente_produzione": "Production"
+  },
+  "sentry": null,
+  "issue": {
+    "riepilogo": 1,
+    "roadmap": null,
+    "legale": null
+  },
+  "email": null,
+  "comandi": {
+    "installa": "npm ci",
+    "controlli": ["npm run typecheck", "npm test"],
+    "e2e": null
+  },
+  "migrazioni": null,
+  "workflow": {
+    "ci": null,
+    "rilascio": null,
+    "lighthouse": null
+  },
+  "docs": null,
+  "versioni": { "lancio": "1.0.0" },
+  "hook_blocchi": null,
+  "etichette": { "extra": [], "fuori_dal_codice": null },
+  "repository_collegati": [],
+  "verifiche": null,
+  "moduli": {
+    "feedback": null,
+    "telegram": { "workflow": "telegram.yml", "cartella": null, "migra": false, "note": [], "docs": null },
+    "bacheca": null,
+    "prossime_idee": { "issue": 2, "etichetta": "proposta" },
+    "marketing": null
+  }
+}

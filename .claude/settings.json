@@ -1,0 +1,4 @@
+{
+  "extraKnownMarketplaces": { "agents-flow": { "source": { "source": "github", "repo": "fbar11/agents-flow" } } },
+  "enabledPlugins": { "agents-flow@agents-flow": true }
+}

@@ -1,0 +1,40 @@
+# Inoltra a un gruppo Telegram i commenti degli agenti che contano: allarmi della guardia,
+# proposte di rilascio, riepilogo della settimana. Solo i commenti del bot sull'issue di riepilogo.
+# Segreti (li imposta l'approvatore con `gh secret set`): TELEGRAM_TOKEN, TELEGRAM_CHAT_ID.
+# Variabili (`gh variable set`): AGENTI_BOT (account del bot), AGENTI_RIEPILOGO (numero dell'issue).
+name: Avvisi Telegram
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  inoltra:
+    if: >-
+      github.event.comment.user.login == vars.AGENTI_BOT &&
+      format('{0}', github.event.issue.number) == vars.AGENTI_RIEPILOGO &&
+      (startsWith(github.event.comment.body, '🚨') ||
+       startsWith(github.event.comment.body, '⚠️ Deploy') ||
+       startsWith(github.event.comment.body, 'Proposta di rilascio') ||
+       startsWith(github.event.comment.body, 'Release ') ||
+       startsWith(github.event.comment.body, '<!-- settimana -->'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Messaggio al gruppo
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TESTO: ${{ github.event.comment.body }}
+          LINK: ${{ github.event.comment.html_url }}
+        run: |
+          testo=$(printf '%s' "$TESTO" | sed -e 's/<!--[^>]*-->//g' | head -c 3500)
+          curl -sS -m 20 -o /dev/null -w '%{http_code}\n' \
+            "https://api.telegram.org/bot${TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${CHAT}" \
+            --data-urlencode "text=${testo}
+
+          ${LINK}" \
+            --data-urlencode "disable_web_page_preview=true"
